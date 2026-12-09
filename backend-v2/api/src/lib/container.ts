@@ -135,12 +135,14 @@ export async function createContainer(): Promise<AppContainer> {
     registry,
     storage,
     documentQueue,
+    config,
   );
   const connectors = new ConnectorsService(
     prisma,
     membership,
     registry,
     connectorSyncQueue,
+    config,
   );
   const retrieval = new RetrievalService(prisma, membership, ai);
   const memory = new ConversationMemoryService(prisma, ai);

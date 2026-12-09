@@ -44,6 +44,14 @@ import { PrismaService } from '../../prisma';export class MembershipService {
     if (!membership) {
       throw new NotFoundException('Workspace not found');
     }
+    // Org removal used to leave WorkspaceMember rows, which kept retrieval open.
+    const orgMembership = await this.getOrgMembership(
+      userId,
+      membership.workspace.organizationId,
+    );
+    if (!orgMembership) {
+      throw new NotFoundException('Workspace not found');
+    }
     return membership;
   }
 

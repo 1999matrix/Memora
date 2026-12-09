@@ -243,6 +243,9 @@ import {
       }
     }
 
+    await this.prisma.workspaceMember.deleteMany({
+      where: { userId: targetUserId, workspace: { organizationId } },
+    });
     await this.prisma.organizationMember.delete({ where: { id: target.id } });
     return { success: true };
   }

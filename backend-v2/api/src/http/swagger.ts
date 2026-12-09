@@ -31,6 +31,45 @@ export function mountSwagger(app: Express, config: AppConfigService): void {
             data: {},
           },
         },
+        ChatCitation: {
+          type: 'object',
+          properties: {
+            index: { type: 'integer' },
+            documentId: { type: 'string' },
+            documentName: { type: 'string' },
+            chunkId: { type: 'string' },
+            pageNumber: { type: 'integer', nullable: true },
+            sourceUrl: { type: 'string', nullable: true },
+            excerpt: {
+              type: 'string',
+              description: 'Chunk text trimmed to 400 characters',
+            },
+          },
+          required: [
+            'index',
+            'documentId',
+            'documentName',
+            'chunkId',
+          ],
+        },
+        ChatStreamMetaEvent: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['meta'] },
+            conversationId: { type: 'string' },
+            citations: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/ChatCitation' },
+            },
+            memory: {
+              type: 'object',
+              properties: {
+                hasSummary: { type: 'boolean' },
+                recentTurns: { type: 'integer' },
+              },
+            },
+          },
+        },
       },
     },
     security: [{ bearerAuth: [] }],
@@ -163,7 +202,8 @@ export function mountSwagger(app: Express, config: AppConfigService): void {
         post: {
           tags: ['Chat'],
           summary: 'Stream chat (SSE)',
-          description: 'Returns text/event-stream, not JSON envelope',
+          description:
+            'Returns text/event-stream, not JSON envelope. First event is meta with citations (possibly empty when retrieval finds no context); citation excerpts are trimmed chunk text.',
         },
       },
       '/api/v1/workspaces/{workspaceId}/conversations': {

@@ -1,22 +1,54 @@
 import { BadRequestException, NotFoundException } from '../../../lib/http-errors.js';
 import { Queue } from 'bullmq';
 
+import type { AppConfigService } from '../../../lib/config.js';
 import { CONNECTOR_SYNC_QUEUE } from '../../common/constants/rag.constants';
 import { MembershipService } from '../../common/services/membership.service';
 import { WorkspaceRole } from '../../common/enums/workspace-role.enum';
 import { ConnectorType } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma';
+import {
+  openConnectorConfig,
+  redactConnectorConfig,
+  sealConnectorConfig,
+} from './connector-credentials.util';
 import { ConnectorRegistry } from './connector.registry';
 import { ConnectorSyncJobData } from './connector-sync.service';
 import {
   CreateConnectorDto,
   UpdateConnectorDto,
-} from './dto/connector.dto';export class ConnectorsService {
+} from './dto/connector.dto';
+
+export class ConnectorsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly membership: MembershipService,
-    private readonly registry: ConnectorRegistry,    private readonly syncQueue: Queue<ConnectorSyncJobData>,
+    private readonly registry: ConnectorRegistry,
+    private readonly syncQueue: Queue<ConnectorSyncJobData>,
+    private readonly config: AppConfigService,
   ) {}
+
+  private jwtAccessSecret(): string | undefined {
+    return this.config.get<string>('jwt.accessSecret');
+  }
+
+  private storedConfig(raw: Record<string, unknown>): Record<string, unknown> {
+    return sealConnectorConfig(raw, this.jwtAccessSecret());
+  }
+
+  private resolvedConfig(
+    stored: Record<string, unknown>,
+  ): Record<string, unknown> {
+    return openConnectorConfig(stored, this.jwtAccessSecret());
+  }
+
+  private present<T extends { config: unknown }>(row: T): T {
+    const config =
+      row.config && typeof row.config === 'object' && !Array.isArray(row.config)
+        ? redactConnectorConfig(row.config as Record<string, unknown>)
+        : row.config;
+    return { ...row, config };
+  }
 
   listTypes() {
     return this.registry.listTypes();
@@ -34,12 +66,14 @@ import {
     }
 
     const type = dto.type as ConnectorType;
+    const plainConfig = (dto.config || {}) as Record<string, unknown>;
+    const configToStore = this.storedConfig(plainConfig);
 
     const connector = await this.prisma.connector.create({
       data: {
         name: dto.name,
         type,
-        config: (dto.config || {}) as object,
+        config: configToStore as object,
         status: 'DISCONNECTED',
         organizationId: membership.workspace.organizationId,
         workspaceId,
@@ -52,28 +86,30 @@ import {
       connectorId: connector.id,
       workspaceId,
       organizationId: membership.workspace.organizationId,
-      config: (dto.config || {}) as Record<string, unknown>,
+      config: this.resolvedConfig(configToStore),
       syncCursor: null,
     });
 
-    return this.prisma.connector.update({
+    const connected = await this.prisma.connector.update({
       where: { id: connector.id },
       data: { status: 'CONNECTED' },
     });
+    return this.present(connected);
   }
 
   async findAll(userId: string, workspaceId: string) {
     await this.membership.assertWorkspaceMember(userId, workspaceId);
-    return this.prisma.connector.findMany({
+    const rows = await this.prisma.connector.findMany({
       where: { workspaceId },
       orderBy: { createdAt: 'desc' },
       include: {
         _count: { select: { syncItems: true, documents: true } },
       },
     });
+    return rows.map((row) => this.present(row));
   }
 
-  async findOne(userId: string, connectorId: string) {
+  private async load(userId: string, connectorId: string) {
     const connector = await this.prisma.connector.findUnique({
       where: { id: connectorId },
       include: {
@@ -92,23 +128,33 @@ import {
     return connector;
   }
 
+  async findOne(userId: string, connectorId: string) {
+    return this.present(await this.load(userId, connectorId));
+  }
+
   async update(userId: string, connectorId: string, dto: UpdateConnectorDto) {
-    const connector = await this.findOne(userId, connectorId);
+    const connector = await this.load(userId, connectorId);
     await this.membership.assertWorkspaceRole(userId, connector.workspaceId, [
       WorkspaceRole.ADMIN,
     ]);
 
-    return this.prisma.connector.update({
+    const configToStore =
+      dto.config !== undefined
+        ? this.storedConfig(dto.config as Record<string, unknown>)
+        : undefined;
+
+    const updated = await this.prisma.connector.update({
       where: { id: connectorId },
       data: {
         name: dto.name,
-        config: dto.config !== undefined ? (dto.config as object) : undefined,
+        config: configToStore !== undefined ? (configToStore as object) : undefined,
       },
     });
+    return this.present(updated);
   }
 
   async remove(userId: string, connectorId: string) {
-    const connector = await this.findOne(userId, connectorId);
+    const connector = await this.load(userId, connectorId);
     await this.membership.assertWorkspaceRole(userId, connector.workspaceId, [
       WorkspaceRole.ADMIN,
     ]);
@@ -118,7 +164,9 @@ import {
       connectorId: connector.id,
       workspaceId: connector.workspaceId,
       organizationId: connector.organizationId,
-      config: (connector.config as Record<string, unknown>) || {},
+      config: this.resolvedConfig(
+        (connector.config as Record<string, unknown>) || {},
+      ),
       syncCursor: connector.syncCursor,
     });
 
@@ -127,13 +175,15 @@ import {
   }
 
   async testConnection(userId: string, connectorId: string) {
-    const connector = await this.findOne(userId, connectorId);
+    const connector = await this.load(userId, connectorId);
     const driver = this.registry.get(connector.type);
     const ok = await driver.testConnection({
       connectorId: connector.id,
       workspaceId: connector.workspaceId,
       organizationId: connector.organizationId,
-      config: (connector.config as Record<string, unknown>) || {},
+      config: this.resolvedConfig(
+        (connector.config as Record<string, unknown>) || {},
+      ),
       syncCursor: connector.syncCursor,
     });
     return { ok };

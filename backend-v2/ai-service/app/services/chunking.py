@@ -9,10 +9,10 @@ def chunk_text(text: str, size: int = 800, overlap: int = 100) -> list[dict]:
                 {
                     "content": content,
                     "chunkIndex": index,
-                    "pageNumber": index // 3 + 1,
+                    "pageNumber": None,
                     "metadata": {},
                 }
             )
             index += 1
         i += size - overlap
-    return chunks or [{"content": text or "empty", "chunkIndex": 0, "pageNumber": 1, "metadata": {}}]
+    return chunks or [{"content": text or "empty", "chunkIndex": 0, "pageNumber": None, "metadata": {}}]

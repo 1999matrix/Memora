@@ -26,4 +26,4 @@ def extract_text(filename: str, mime_type: str, content_base64: str) -> str:
         document = Document(io.BytesIO(raw))
         return "\n".join(p.text for p in document.paragraphs if p.text.strip())
 
-    return f"[unsupported] {filename} ({mime_type})"
+    raise ValueError(f"Unsupported document type: {filename} ({mime_type})")

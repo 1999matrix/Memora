@@ -6,13 +6,16 @@ import { AI_CLIENT, type AiClient } from '../../ai/ai-client.interface';
 import { SUMMARY_QUEUE } from '../../common/constants/rag.constants';
 import { PrismaService } from '../../prisma';
 import { FILE_STORAGE, type FileStorage } from '../../storage/file-storage.interface';
-import type { KnowledgeSummaryJobData } from '../summaries/knowledge-summary.service';export class DocumentProcessingService {
+import type { KnowledgeSummaryJobData } from '../summaries/knowledge-summary.service';
+
+export class DocumentProcessingService {
   private readonly logger = new Logger(DocumentProcessingService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: FileStorage,
-    private readonly ai: AiClient,    private readonly summaryQueue: Queue<KnowledgeSummaryJobData>,
+    private readonly ai: AiClient,
+    private readonly summaryQueue: Queue<KnowledgeSummaryJobData>,
   ) {}
 
   async processDocument(documentId: string): Promise<void> {
@@ -29,9 +32,11 @@ import type { KnowledgeSummaryJobData } from '../summaries/knowledge-summary.ser
       where: { id: documentId },
       data: { status: 'PROCESSING', errorMessage: null },
     });
+    await this.mergePipelineStage(documentId, 'VALIDATING');
 
     try {
       const buffer = await this.storage.read(document.storageKey);
+      await this.mergePipelineStage(documentId, 'PARSING');
       const extractedText = await this.ai.extractText({
         buffer,
         mimeType: document.mimeType,
@@ -51,9 +56,12 @@ import type { KnowledgeSummaryJobData } from '../summaries/knowledge-summary.ser
         },
       });
 
+      await this.mergePipelineStage(documentId, 'CHUNKING');
       const drafts = await this.ai.chunkText(extractedText);
+      await this.mergePipelineStage(documentId, 'EMBEDDING');
       const embeddings = await this.ai.embed(drafts.map((d) => d.content));
 
+      await this.mergePipelineStage(documentId, 'INDEXING');
       await this.prisma.documentChunk.deleteMany({ where: { documentId } });
 
       for (let i = 0; i < drafts.length; i += 1) {
@@ -83,6 +91,7 @@ import type { KnowledgeSummaryJobData } from '../summaries/knowledge-summary.ser
         where: { id: documentId },
         data: { status: 'READY' },
       });
+      await this.mergePipelineStage(documentId, 'COMPLETED');
 
       await this.summaryQueue.add(
         'document',
@@ -98,11 +107,43 @@ import type { KnowledgeSummaryJobData } from '../summaries/knowledge-summary.ser
       const message =
         error instanceof Error ? error.message : 'Document processing failed';
       this.logger.error(`Failed processing ${documentId}: ${message}`);
+      const current = await this.prisma.document.findUnique({
+        where: { id: documentId },
+        select: { metadata: true },
+      });
+      const prev =
+        current?.metadata && typeof current.metadata === 'object'
+          ? (current.metadata as Record<string, unknown>)
+          : {};
       await this.prisma.document.update({
         where: { id: documentId },
-        data: { status: 'FAILED', errorMessage: message },
+        data: {
+          status: 'FAILED',
+          errorMessage: message,
+          metadata: { ...prev, pipelineStage: 'FAILED' },
+        },
       });
       throw error;
     }
+  }
+
+  private async mergePipelineStage(
+    documentId: string,
+    pipelineStage: string,
+  ): Promise<void> {
+    const current = await this.prisma.document.findUnique({
+      where: { id: documentId },
+      select: { metadata: true },
+    });
+    const prev =
+      current?.metadata && typeof current.metadata === 'object'
+        ? (current.metadata as Record<string, unknown>)
+        : {};
+    await this.prisma.document.update({
+      where: { id: documentId },
+      data: {
+        metadata: { ...prev, pipelineStage },
+      },
+    });
   }
 }

@@ -68,12 +68,20 @@ export function WorkspaceShell() {
           </nav>
           <div className="mt-4 space-y-2 border-t border-ink/8 pt-4 dark:border-white/8">
             {user?.role === 'SUPER_ADMIN' ? (
-              <NavLink
-                to="/admin"
-                className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-ink/65 hover:bg-ink/5 dark:text-white/60"
-              >
-                Platform
-              </NavLink>
+              <>
+                <NavLink
+                  to="/admin"
+                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-ink/65 hover:bg-ink/5 dark:text-white/60"
+                >
+                  Platform
+                </NavLink>
+                <NavLink
+                  to="/admin/evaluation"
+                  className="flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm text-ink/65 hover:bg-ink/5 dark:text-white/60"
+                >
+                  Evaluation
+                </NavLink>
+              </>
             ) : null}
             <div className="flex items-center justify-between px-1">
               <button

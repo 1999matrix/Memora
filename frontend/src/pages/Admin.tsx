@@ -1,32 +1,16 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { Link, Navigate } from 'react-router-dom'
 
 import { TopBar } from '../components/shell'
-import { Alert, Button, Field, Input, PageHeader, Skeleton, Surface } from '../components/ui'
-import { adminApi, workspacesApi } from '../lib/api'
+import { PageHeader, Skeleton, Surface } from '../components/ui'
+import { adminApi } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { errorMessage } from '../lib/client'
 import { usd } from '../lib/format'
 
 export function AdminPage() {
   const { user } = useAuth()
-  const [evalWorkspace, setEvalWorkspace] = useState('')
-  const [error, setError] = useState('')
-  const [evalNote, setEvalNote] = useState('')
 
   const dash = useQuery({ queryKey: ['admin-dash'], queryFn: () => adminApi.dashboard() })
-  const runs = useQuery({ queryKey: ['eval-runs'], queryFn: () => adminApi.evalRuns() })
-  const workspaces = useQuery({ queryKey: ['workspaces'], queryFn: () => workspacesApi.list(1, 100) })
-
-  const runEval = useMutation({
-    mutationFn: () => adminApi.runEval(evalWorkspace),
-    onSuccess: (res) => {
-      setEvalNote(`Run ${res.runId} finished`)
-      void runs.refetch()
-    },
-    onError: (err) => setError(errorMessage(err)),
-  })
 
   if (user && user.role !== 'SUPER_ADMIN') return <Navigate to="/orgs" replace />
 
@@ -40,7 +24,6 @@ export function AdminPage() {
           title="Platform admin"
           description="Visible only to SUPER_ADMIN. Costs and eval runs reflect current backend instrumentation."
         />
-        {error ? <div className="mb-4"><Alert>{error}</Alert></div> : null}
         {dash.isLoading ? <Skeleton className="h-40" /> : null}
         {d ? (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -89,47 +72,22 @@ export function AdminPage() {
             </Surface>
           </div>
         ) : null}
-        <h2 className="mt-10 mb-4 text-lg font-semibold">Evaluation</h2>
-        {evalNote ? <p className="mb-3 text-sm text-accent">{evalNote}</p> : null}
-        <Surface>
-          <form
-            className="flex flex-col gap-3 p-5 sm:flex-row sm:items-end"
-            onSubmit={(e) => {
-              e.preventDefault()
-              setError('')
-              runEval.mutate()
-            }}
-          >
-            <Field label="Workspace">
-              <Input
-                list="eval-ws"
-                value={evalWorkspace}
-                onChange={(e) => setEvalWorkspace(e.target.value)}
-                required
-              />
-              <datalist id="eval-ws">
-                {workspaces.data?.items.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </datalist>
-            </Field>
-            <Button type="submit" disabled={runEval.isPending}>
-              Run eval
-            </Button>
-          </form>
+        <Surface className="mt-10">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+            <div>
+              <h2 className="font-semibold">Evaluation</h2>
+              <p className="mt-1 text-sm text-ink/55 dark:text-white/50">
+                Golden-dataset retrieval runs and stored metrics.
+              </p>
+            </div>
+            <Link
+              to="/admin/evaluation"
+              className="text-sm font-medium text-accent hover:underline"
+            >
+              Open evaluation
+            </Link>
+          </div>
         </Surface>
-        <div className="mt-4 space-y-2">
-          {runs.data?.map((run) => (
-            <Surface key={run.id}>
-              <div className="px-5 py-4 text-sm">
-                <p className="font-medium">{run.name}</p>
-                <p className="mt-1 font-mono text-xs text-ink/45">{run.id}</p>
-              </div>
-            </Surface>
-          ))}
-        </div>
       </div>
     </div>
   )

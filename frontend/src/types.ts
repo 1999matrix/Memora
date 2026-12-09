@@ -134,6 +134,21 @@ export type ChatCitation = {
   chunkId: string
   pageNumber?: number | null
   sourceUrl?: string | null
+  excerpt?: string
+}
+
+export type DocumentPipelineStage =
+  | 'VALIDATING'
+  | 'PARSING'
+  | 'CHUNKING'
+  | 'EMBEDDING'
+  | 'INDEXING'
+  | 'COMPLETED'
+  | 'FAILED'
+
+export type DocumentMetadata = {
+  pipelineStage?: DocumentPipelineStage
+  [key: string]: unknown
 }
 
 export type ChatSseEvent =

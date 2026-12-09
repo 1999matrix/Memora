@@ -6,15 +6,21 @@ import { DOCUMENT_QUEUE } from '../../common/constants/rag.constants';
 import { PrismaService } from '../../prisma';
 import { FILE_STORAGE, type FileStorage } from '../../storage/file-storage.interface';
 import type { DocumentJobData } from '../queues/document-job.types.js';
+import type { AppConfigService } from '../../../lib/config.js';
+import { openConnectorConfig } from './connector-credentials.util';
 import { ConnectorRegistry } from './connector.registry';
 
-export type ConnectorSyncJobData = { connectorId: string };export class ConnectorSyncService {
+export type ConnectorSyncJobData = { connectorId: string };
+
+export class ConnectorSyncService {
   private readonly logger = new Logger(ConnectorSyncService.name);
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly registry: ConnectorRegistry,
-    private readonly storage: FileStorage,    private readonly documentQueue: Queue<DocumentJobData>,
+    private readonly storage: FileStorage,
+    private readonly documentQueue: Queue<DocumentJobData>,
+    private readonly config: AppConfigService,
   ) {}
 
   async syncConnector(connectorId: string): Promise<{
@@ -44,7 +50,10 @@ export type ConnectorSyncJobData = { connectorId: string };export class Connect
         connectorId: connector.id,
         workspaceId: connector.workspaceId,
         organizationId: connector.organizationId,
-        config: (connector.config as Record<string, unknown>) || {},
+        config: openConnectorConfig(
+          (connector.config as Record<string, unknown>) || {},
+          this.config.get<string>('jwt.accessSecret'),
+        ),
         syncCursor: connector.syncCursor,
       };
 

@@ -7,7 +7,13 @@ import { Alert, Badge, Button, EmptyState, PageHeader, Skeleton, Surface } from 
 import { documentsApi, summariesApi } from '../lib/api'
 import { errorMessage } from '../lib/client'
 import { formatBytes, formatDateTime } from '../lib/format'
-import type { DocumentStatus } from '../types'
+import type { DocumentMetadata, DocumentStatus } from '../types'
+
+function pipelineStage(metadata: unknown): string | undefined {
+  if (!metadata || typeof metadata !== 'object') return undefined
+  const stage = (metadata as DocumentMetadata).pipelineStage
+  return typeof stage === 'string' ? stage : undefined
+}
 
 function statusTone(status: DocumentStatus) {
   if (status === 'READY') return 'good' as const
@@ -73,23 +79,33 @@ export function DocumentsPage() {
         }
       />
       {error ? <div className="mb-4"><Alert>{error}</Alert></div> : null}
+      {docs.isError ? (
+        <div className="mb-4">
+          <Alert>{errorMessage(docs.error)}</Alert>
+        </div>
+      ) : null}
       {docs.isLoading ? <Skeleton className="h-40" /> : null}
-      {!docs.isLoading && !docs.data?.items.length ? (
+      {!docs.isLoading && !docs.isError && !docs.data?.items.length ? (
         <EmptyState title="No documents" body="Upload a file to start indexing. Processing is queued and may take a few seconds." />
       ) : null}
       <div className="space-y-2">
-        {docs.data?.items.map((doc) => (
+        {docs.data?.items.map((doc) => {
+          const stage = pipelineStage(doc.metadata)
+          return (
           <Surface key={doc.id}>
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
               <div className="min-w-0">
                 <p className="truncate font-medium">{doc.name}</p>
                 <p className="mt-1 text-xs text-ink/45 dark:text-white/40">
                   {formatBytes(doc.sizeBytes)} · {formatDateTime(doc.createdAt)}
-                  {doc.errorMessage ? ` · ${doc.errorMessage}` : ''}
                 </p>
+                {doc.errorMessage ? (
+                  <p className="mt-1 text-xs text-danger">{doc.errorMessage}</p>
+                ) : null}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={statusTone(doc.status)}>{doc.status}</Badge>
+                {stage ? <Badge tone="neutral">{stage}</Badge> : null}
                 {doc.status === 'FAILED' ? (
                   <Button
                     variant="ghost"
@@ -126,7 +142,8 @@ export function DocumentsPage() {
               </div>
             </div>
           </Surface>
-        ))}
+          )
+        })}
       </div>
       {docs.data && docs.data.meta.totalPages > 1 ? (
         <div className="mt-6 flex items-center gap-3 text-sm">

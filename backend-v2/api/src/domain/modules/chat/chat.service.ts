@@ -6,6 +6,7 @@ import {
   type AiClient,
   type ChatCitation,
 } from '../../ai/ai-client.interface';
+import { citationsFromContexts } from '../../ai/citation-guard.js';
 import { OpenAiAiClient } from '../../ai/openai-ai.client';
 import { SUMMARY_QUEUE } from '../../common/constants/rag.constants';
 import { MembershipService } from '../../common/services/membership.service';
@@ -14,13 +15,19 @@ import { RetrievalService } from '../retrieval/retrieval.service';
 import { ConversationMemoryService } from './conversation-memory.service';
 import type { KnowledgeSummaryJobData } from '../summaries/knowledge-summary.service';
 import { UsageService } from '../analytics/usage.service';
-import { AuditService } from '../../common/services/audit.service';export class ChatService {
+import { AuditService } from '../../common/services/audit.service';
+
+const NO_RETRIEVAL_EVIDENCE_MESSAGE =
+  'I do not have any supporting documents in this workspace for this question. Upload or sync documents and try again.';
+
+export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly membership: MembershipService,
     private readonly retrieval: RetrievalService,
     private readonly memory: ConversationMemoryService,
-    private readonly ai: AiClient,    private readonly summaryQueue: Queue<KnowledgeSummaryJobData>,
+    private readonly ai: AiClient,
+    private readonly summaryQueue: Queue<KnowledgeSummaryJobData>,
     private readonly usage: UsageService,
     private readonly audit: AuditService,
   ) {}
@@ -142,14 +149,7 @@ import { AuditService } from '../../common/services/audit.service';export class
       6,
     );
 
-    const citations: ChatCitation[] = contexts.slice(0, 5).map((c, index) => ({
-      index: index + 1,
-      documentId: c.documentId,
-      documentName: c.documentName,
-      chunkId: c.chunkId,
-      pageNumber: c.pageNumber,
-      sourceUrl: c.sourceUrl,
-    }));
+    const citations: ChatCitation[] = citationsFromContexts(contexts);
 
     yield {
       type: 'meta',
@@ -163,14 +163,19 @@ import { AuditService } from '../../common/services/audit.service';export class
 
     let full = '';
     const chatStarted = Date.now();
-    for await (const token of this.ai.chatStream({
-      question: message,
-      contexts,
-      conversationSummary: memoryBundle.conversationSummary,
-      history: memoryBundle.recentHistory,
-    })) {
-      full += token;
-      yield { type: 'token', content: token };
+    if (!contexts.length) {
+      full = NO_RETRIEVAL_EVIDENCE_MESSAGE;
+      yield { type: 'token', content: full };
+    } else {
+      for await (const token of this.ai.chatStream({
+        question: message,
+        contexts,
+        conversationSummary: memoryBundle.conversationSummary,
+        history: memoryBundle.recentHistory,
+      })) {
+        full += token;
+        yield { type: 'token', content: token };
+      }
     }
 
     const durationMs = Date.now() - chatStarted;

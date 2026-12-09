@@ -6,6 +6,7 @@ import { PDFParse } from 'pdf-parse';
 
 import {
   AiClient,
+  CHAT_SYSTEM_PROMPT,
   ChatRequest,
   ConversationSummaryRequest,
   KnowledgeSummaryRequest,
@@ -29,11 +30,7 @@ export type OpenAiUsageSnapshot = {
   outputTokens: number;
 };
 
-const CHAT_SYSTEM = `You are Memora, an enterprise knowledge assistant.
-Answer using ONLY the provided context and conversation summary when relevant.
-If the context does not contain enough information, say so clearly — do not invent facts.
-End with a "Sources:" section listing citation numbers you used, e.g. [1] Document name - Page N.
-Use the citation numbers from the context blocks.`;export class OpenAiAiClient implements AiClient {
+export class OpenAiAiClient implements AiClient {
   private readonly logger = new Logger(OpenAiAiClient.name);
   private client!: OpenAI;
   private chatModel!: string;
@@ -141,7 +138,6 @@ Use the citation numbers from the context blocks.`;export class OpenAiAiClient 
         chunks.push({
           content,
           chunkIndex: index,
-          pageNumber: Math.floor(index / 3) + 1,
         });
         index += 1;
       }
@@ -150,7 +146,7 @@ Use the citation numbers from the context blocks.`;export class OpenAiAiClient 
 
     return chunks.length
       ? chunks
-      : [{ content: text || 'empty', chunkIndex: 0, pageNumber: 1 }];
+      : [{ content: text || 'empty', chunkIndex: 0 }];
   }
 
   async embed(texts: string[]): Promise<number[][]> {
@@ -399,7 +395,7 @@ Use the citation numbers from the context blocks.`;export class OpenAiAiClient 
       .join('\n');
 
     return [
-      { role: 'system', content: CHAT_SYSTEM },
+      { role: 'system', content: CHAT_SYSTEM_PROMPT },
       ...historyMessages,
       { role: 'user', content: userContent },
     ];

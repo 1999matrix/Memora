@@ -4,6 +4,7 @@ import { AuthGate, GuestGate, WorkspaceShell } from './components/shell'
 import { AppProviders } from './lib/auth'
 import { ThemeProvider } from './lib/theme'
 import { AdminPage } from './pages/Admin'
+import { EvaluationPage } from './pages/Evaluation'
 import { LoginPage, RegisterPage } from './pages/Auth'
 import { ChatPage } from './pages/Chat'
 import { ConnectorsPage } from './pages/Connectors'
@@ -75,6 +76,14 @@ export default function App() {
               element={
                 <AuthGate>
                   <AdminPage />
+                </AuthGate>
+              }
+            />
+            <Route
+              path="/admin/evaluation"
+              element={
+                <AuthGate>
+                  <EvaluationPage />
                 </AuthGate>
               }
             />

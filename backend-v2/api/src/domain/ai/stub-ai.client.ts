@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import { EMBEDDING_DIMENSIONS } from '../common/constants/rag.constants';
 import {
   AiClient,
+  CHAT_SYSTEM_PROMPT,
   ChatRequest,
   RetrievalEvalJudgeRequest,
   RetrievalEvalJudgeResult,
@@ -36,14 +37,9 @@ import { heuristicRetrievalJudge } from './retrieval-eval.util';
       return input.buffer.toString('utf8');
     }
 
-    // PDF/DOCX: learner replaces with PyMuPDF / python-docx via FastAPI
-    return [
-      `[STUB EXTRACTION] File: ${input.filename}`,
-      `Mime: ${input.mimeType}`,
-      'Replace StubAiClient.extractText with real PDF/DOCX extraction.',
-      'Sample knowledge: Memora PTO policy grants 24 annual leave days.',
-      'Sample knowledge: Security reviews are required before production deploys.',
-    ].join('\n');
+    throw new Error(
+      `Stub extractor cannot read ${input.filename}. Use a text or markdown file, or set AI_PROVIDER=openai.`,
+    );
   }
 
   async chunkText(text: string): Promise<TextChunkDraft[]> {
@@ -60,7 +56,6 @@ import { heuristicRetrievalJudge } from './retrieval-eval.util';
         chunks.push({
           content,
           chunkIndex: index,
-          pageNumber: Math.floor(index / 3) + 1,
           metadata: { stub: true },
         });
         index += 1;
@@ -70,7 +65,7 @@ import { heuristicRetrievalJudge } from './retrieval-eval.util';
 
     return chunks.length
       ? chunks
-      : [{ content: text || 'empty', chunkIndex: 0, pageNumber: 1 }];
+      : [{ content: text || 'empty', chunkIndex: 0 }];
   }
 
   async embed(texts: string[]): Promise<number[][]> {
@@ -86,7 +81,9 @@ import { heuristicRetrievalJudge } from './retrieval-eval.util';
   }
 
   async *chatStream(request: ChatRequest): AsyncGenerator<string, void, unknown> {
-    this.logger.warn('STUB chatStream — fake answer with citations shape');
+    this.logger.warn(
+      `STUB chatStream — fake answer (${CHAT_SYSTEM_PROMPT.length} byte system rules)`,
+    );
     const sources = request.contexts
       .slice(0, 3)
       .map(

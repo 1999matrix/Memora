@@ -1,6 +1,6 @@
 # Memora — User & Admin Guide (brief)
 
-Quick reference for day-to-day use and local setup. Deeper technical notes: `backend/docs/ai-integration.md`, `backend/docs/connectors.md`.
+The current setup and usage guide is [SETUP.md](SETUP.md). This file is an older short reference.
 
 ---
 

@@ -12,6 +12,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test src/domain/ai/citation-guard.test.ts src/domain/modules/connectors/connector-credentials.util.test.ts",
     "check:nest": "node -e \"const{execSync}=require('child_process');try{execSync('rg @nestjs src',{stdio:'pipe'});process.exit(1)}catch(e){if(e.status===1)process.exit(0);throw e}\""
   },
   "dependencies": {
